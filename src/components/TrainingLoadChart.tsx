@@ -14,8 +14,10 @@ import {
   YAxis,
 } from "recharts";
 import { BarChart3, Sparkles, TrendingUp } from "lucide-react";
-import { RunLog } from "@/lib/types";
+import { RunLog, WorkoutType } from "@/lib/types";
 import { getLast7DaysChartData } from "@/lib/storage";
+import { useLanguage } from "@/lib/LanguageContext";
+import { getWorkoutTypeLabel } from "@/lib/translations";
 
 interface TrainingLoadChartProps {
   runLogs: RunLog[];
@@ -37,7 +39,19 @@ interface CustomTooltipProps {
   }>;
 }
 
+const VI_DAY_MAP: Record<string, string> = {
+  Mon: "T2",
+  Tue: "T3",
+  Wed: "T4",
+  Thu: "T5",
+  Fri: "T6",
+  Sat: "T7",
+  Sun: "CN",
+  Today: "Hôm nay",
+};
+
 function CustomLoadTooltip({ active, payload }: CustomTooltipProps) {
+  const { language, t } = useLanguage();
   if (!active || !payload || !payload.length) return null;
   const item = payload[0].payload;
 
@@ -49,14 +63,15 @@ function CustomLoadTooltip({ active, payload }: CustomTooltipProps) {
       {item.load > 0 ? (
         <div className="mt-1 space-y-0.5">
           <p className="text-base font-extrabold text-[#34D399] tabular-nums">
-            {item.load} Load
+            Training Load: {item.load}
           </p>
           <p className="text-xs text-[#F4F4F5]">
-            {item.workoutType} · {item.durationMins} min × RPE {item.rpe}
+            {getWorkoutTypeLabel(item.workoutType as WorkoutType, language)} ·{" "}
+            {item.durationMins} {t.minUnit} × RPE {item.rpe}
           </p>
         </div>
       ) : (
-        <p className="text-xs text-[#71717A] mt-1">Rest / No run logged</p>
+        <p className="text-xs text-[#71717A] mt-1">{t.chartRestDay}</p>
       )}
     </div>
   );
@@ -66,8 +81,13 @@ export function TrainingLoadChart({
   runLogs,
   onLoadSampleData,
 }: TrainingLoadChartProps) {
+  const { language, t } = useLanguage();
   const [chartType, setChartType] = useState<"bar" | "line">("bar");
-  const data = getLast7DaysChartData(runLogs);
+  const rawData = getLast7DaysChartData(runLogs);
+  const data = rawData.map((d) => ({
+    ...d,
+    label: language === "vi" ? VI_DAY_MAP[d.label] ?? d.label : d.label,
+  }));
 
   const total7DayLoad = data.reduce((sum, d) => sum + d.load, 0);
   const total7DayMins = data.reduce((sum, d) => sum + d.durationMins, 0);
@@ -85,20 +105,21 @@ export function TrainingLoadChart({
       <div className="flex items-start justify-between gap-3 mb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#10B981]">
-            7-Day Training Load
+            {t.chartEyebrow}
           </p>
-          <div className="flex items-baseline gap-2 mt-1">
+          <div className="flex flex-wrap items-baseline gap-2 mt-1">
             <h2 className="text-2xl font-extrabold text-[#F4F4F5] tabular-nums">
               {total7DayLoad}
             </h2>
             <span className="text-xs font-medium text-[#A1A1AA]">
-              load units · {total7DayMins} min · avg RPE {avgRpe}
+              Training Load · {total7DayMins} {t.minUnit} · {t.chartAvgRpe}{" "}
+              {avgRpe}
             </span>
           </div>
         </div>
 
         {/* Bar / Line Toggle */}
-        <div className="flex items-center rounded-xl bg-[#09090B] border border-[#27272A] p-1">
+        <div className="flex items-center rounded-xl bg-[#09090B] border border-[#27272A] p-1 shrink-0">
           <button
             type="button"
             onClick={() => setChartType("bar")}
@@ -238,16 +259,14 @@ export function TrainingLoadChart({
       {/* Empty State Quick-Test Action */}
       {total7DayLoad === 0 && (
         <div className="mt-4 pt-3 border-t border-[#27272A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <p className="text-xs text-[#A1A1AA]">
-            Log a post-run check-in to track your Training Load (Duration × RPE).
-          </p>
+          <p className="text-xs text-[#A1A1AA]">{t.chartEmptyHint}</p>
           <button
             type="button"
             onClick={onLoadSampleData}
             className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#34D399] bg-[#10B981]/10 hover:bg-[#10B981]/20 border border-[#10B981]/30 px-3 py-1.5 rounded-xl transition-colors cursor-pointer shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            Load Sample Week
+            {t.loadSampleWeekBtn}
           </button>
         </div>
       )}

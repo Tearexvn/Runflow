@@ -2,12 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  ExperienceLevel,
+  ClassificationBreakdown,
+  HealthProfile,
+  PlanSetupInputs,
   ReadinessCheckIn,
   RunFlowState,
   RunLog,
-  TargetDistance,
-  WeeklyDays,
+  RunnerTier,
 } from "@/lib/types";
 import { generateFourWeekPlan } from "@/lib/trainingPlan";
 import {
@@ -15,24 +16,32 @@ import {
   createSamplePastLogs,
   EMPTY_STATE,
   getLocalDateKey,
+  loadHealthProfile,
   loadRunFlowState,
+  saveHealthProfile,
   saveRunFlowState,
 } from "@/lib/storage";
-import { OnboardingFlow } from "@/components/OnboardingFlow";
+import { HealthProfileForm } from "@/components/HealthProfileForm";
 import { Dashboard } from "@/components/Dashboard";
+import { useLanguage } from "@/lib/LanguageContext";
 
 export default function HomePage() {
+  const { t } = useLanguage();
   const [hydrated, setHydrated] = useState(false);
+  const [healthProfile, setHealthProfile] = useState<HealthProfile | null>(
+    null
+  );
   const [state, setState] = useState<RunFlowState>(EMPTY_STATE);
-  const [isEditingPlan, setIsEditingPlan] = useState(false);
 
   useEffect(() => {
-    const saved = loadRunFlowState();
-    setState(saved);
+    const savedHealth = loadHealthProfile();
+    const savedState = loadRunFlowState();
+    setHealthProfile(savedHealth);
+    setState(savedState);
     setHydrated(true);
   }, []);
 
-  const persist = (updater: (prev: RunFlowState) => RunFlowState) => {
+  const persistState = (updater: (prev: RunFlowState) => RunFlowState) => {
     setState((prev) => {
       const next = updater(prev);
       saveRunFlowState(next);
@@ -40,29 +49,77 @@ export default function HomePage() {
     });
   };
 
-  const handleCompleteOnboarding = (config: {
-    targetDistance: TargetDistance;
-    level: ExperienceLevel;
-    weeklyDays: WeeklyDays;
+  const handleSaveHealthProfile = (profile: HealthProfile) => {
+    saveHealthProfile(profile);
+    setHealthProfile(profile);
+  };
+
+  const handleCompletePlanSetup = (result: {
+    inputs: PlanSetupInputs;
+    classification: ClassificationBreakdown;
   }) => {
-    const plan = generateFourWeekPlan(
-      config.targetDistance,
-      config.level,
-      config.weeklyDays
-    );
-    persist((prev) => ({
+    const { inputs, classification } = result;
+    const plan = generateFourWeekPlan({
+      targetDistance: inputs.targetDistance,
+      goalType: inputs.goalType,
+      tier: classification.tier,
+      selectedDays: inputs.selectedDays,
+      longRunDay: inputs.longRunDay,
+    });
+
+    persistState((prev) => ({
       ...prev,
       profile: {
-        ...config,
+        targetDistance: inputs.targetDistance,
+        goalType: inputs.goalType,
+        tier: classification.tier,
+        totalPoints: classification.totalPoints,
+        classification,
+        selectedDays: inputs.selectedDays,
+        longRunDay: inputs.longRunDay,
+        weeklyDays: inputs.selectedDays.length,
         planStartDate: getLocalDateKey(),
+        setupInputs: inputs,
       },
       plan,
     }));
-    setIsEditingPlan(false);
+  };
+
+  /** 1-click Adaptive Re-evaluation: adjusts tier up/down and regenerates 4-week plan on same schedule */
+  const handleAdjustTier = (newTier: RunnerTier) => {
+    persistState((prev) => {
+      if (!prev.profile) return prev;
+      const selectedDays =
+        prev.profile.selectedDays?.length >= 3
+          ? prev.profile.selectedDays
+          : [1, 3, 5, 6];
+      const longRunDay = prev.profile.longRunDay ?? selectedDays[selectedDays.length - 1];
+      const goalType = prev.profile.goalType ?? "finish_comfortably";
+
+      const newPlan = generateFourWeekPlan({
+        targetDistance: prev.profile.targetDistance,
+        goalType,
+        tier: newTier,
+        selectedDays,
+        longRunDay,
+      });
+
+      return {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          tier: newTier,
+          classification: prev.profile.classification
+            ? { ...prev.profile.classification, tier: newTier }
+            : prev.profile.classification,
+        },
+        plan: newPlan,
+      };
+    });
   };
 
   const handleSaveReadiness = (checkIn: ReadinessCheckIn) => {
-    persist((prev) => ({
+    persistState((prev) => ({
       ...prev,
       readinessByDate: {
         ...prev.readinessByDate,
@@ -72,14 +129,14 @@ export default function HomePage() {
   };
 
   const handleAddRunLog = (log: RunLog) => {
-    persist((prev) => ({
+    persistState((prev) => ({
       ...prev,
       runLogs: [...prev.runLogs, log],
     }));
   };
 
   const handleDeleteRunLog = (id: string) => {
-    persist((prev) => ({
+    persistState((prev) => ({
       ...prev,
       runLogs: prev.runLogs.filter((l) => l.id !== id),
     }));
@@ -87,7 +144,7 @@ export default function HomePage() {
 
   const handleLoadSampleData = () => {
     const samples = createSamplePastLogs();
-    persist((prev) => ({
+    persistState((prev) => ({
       ...prev,
       runLogs: [...samples, ...prev.runLogs],
     }));
@@ -95,8 +152,8 @@ export default function HomePage() {
 
   const handleResetAll = () => {
     clearRunFlowState();
+    setHealthProfile(null);
     setState(EMPTY_STATE);
-    setIsEditingPlan(false);
   };
 
   if (!hydrated) {
@@ -104,29 +161,31 @@ export default function HomePage() {
       <div className="min-h-screen bg-[#09090B] flex items-center justify-center">
         <div className="flex items-center gap-3 text-[#A1A1AA] text-sm">
           <span className="h-3 w-3 rounded-full bg-[#10B981] animate-pulse" />
-          Loading RunFlow...
+          {t.loading}
         </div>
       </div>
     );
   }
 
-  if (!state.profile || isEditingPlan) {
+  // Layer 1: Initial Entry — Health & Body Profile ONLY
+  if (!healthProfile) {
     return (
-      <OnboardingFlow
-        onComplete={handleCompleteOnboarding}
-        onCancel={state.profile ? () => setIsEditingPlan(false) : undefined}
-      />
+      <HealthProfileForm mode="initial" onSave={handleSaveHealthProfile} />
     );
   }
 
+  // Main App Shell (Dashboard + Layer 2 5-Step Plan Setup + Profile Settings)
   return (
     <Dashboard
       state={state}
+      healthProfile={healthProfile}
+      onSaveHealthProfile={handleSaveHealthProfile}
+      onCompletePlanSetup={handleCompletePlanSetup}
+      onAdjustTier={handleAdjustTier}
       onSaveReadiness={handleSaveReadiness}
       onAddRunLog={handleAddRunLog}
       onDeleteRunLog={handleDeleteRunLog}
       onLoadSampleData={handleLoadSampleData}
-      onEditPlan={() => setIsEditingPlan(true)}
       onResetAll={handleResetAll}
     />
   );

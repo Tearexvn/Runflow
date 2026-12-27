@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { Check, Clock, Flame, Minus, Plus, X, Zap } from "lucide-react";
 import { RunLog, WorkoutType } from "@/lib/types";
-import { RPE_SCALE } from "@/lib/readiness";
+import { useLanguage } from "@/lib/LanguageContext";
+import { RPE_DESCRIPTIONS } from "@/lib/translations";
 
 interface PostRunCheckInModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ interface PostRunCheckInModalProps {
 }
 
 const DURATION_PRESETS = [20, 30, 40, 45, 60];
+const RPE_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export function PostRunCheckInModal({
   isOpen,
@@ -24,6 +26,7 @@ export function PostRunCheckInModal({
   onClose,
   onSave,
 }: PostRunCheckInModalProps) {
+  const { language, t } = useLanguage();
   const [durationMins, setDurationMins] = useState<number>(
     defaultDuration > 0 ? defaultDuration : 30
   );
@@ -41,17 +44,16 @@ export function PostRunCheckInModal({
   if (!isOpen) return null;
 
   const trainingLoad = durationMins * rpe;
-  const selectedRpeInfo =
-    RPE_SCALE.find((item) => item.value === rpe) ?? RPE_SCALE[3];
+  const selectedRpeInfo = RPE_DESCRIPTIONS[language][rpe];
 
   const loadCategory =
     trainingLoad < 150
-      ? { label: "Light Recovery Load", color: "text-[#34D399]" }
+      ? { label: t.loadLight, color: "text-[#34D399]" }
       : trainingLoad < 320
-      ? { label: "Solid Aerobic Load", color: "text-[#10B981]" }
+      ? { label: t.loadSolid, color: "text-[#10B981]" }
       : trainingLoad < 500
-      ? { label: "High Quality Load", color: "text-amber-400" }
-      : { label: "Peak Stress Load", color: "text-red-400" };
+      ? { label: t.loadHigh, color: "text-amber-400" }
+      : { label: t.loadPeak, color: "text-red-400" };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +79,7 @@ export function PostRunCheckInModal({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Post-Run Check-in"
+      aria-label={t.postRunTitle}
     >
       <form
         onSubmit={handleSubmit}
@@ -87,16 +89,16 @@ export function PostRunCheckInModal({
         <div className="flex items-start justify-between gap-3 mb-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#10B981]">
-              Post-Run Check-in
+              {t.postRunEyebrow}
             </p>
             <h2 className="text-xl font-bold text-[#F4F4F5] mt-0.5">
-              Log Your Run &amp; Feel
+              {t.postRunTitle}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close post-run log"
+            aria-label={t.close}
             className="p-2 rounded-xl bg-[#09090B] border border-[#27272A] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -111,16 +113,15 @@ export function PostRunCheckInModal({
               className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F5]"
             >
               <Clock className="w-4 h-4 text-[#10B981]" />
-              Actual Run Duration
+              {t.actualDurationLabel}
             </label>
-            <span className="text-xs text-[#A1A1AA]">minutes</span>
           </div>
 
           <div className="flex items-center gap-3 mb-3">
             <button
               type="button"
               onClick={() => setDurationMins((d) => Math.max(5, d - 5))}
-              aria-label="Decrease duration by 5 minutes"
+              aria-label="-5"
               className="h-12 w-12 rounded-xl bg-[#121215] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] hover:border-[#10B981] cursor-pointer active:scale-95"
             >
               <Minus className="w-5 h-5" />
@@ -139,7 +140,7 @@ export function PostRunCheckInModal({
             <button
               type="button"
               onClick={() => setDurationMins((d) => Math.min(300, d + 5))}
-              aria-label="Increase duration by 5 minutes"
+              aria-label="+5"
               className="h-12 w-12 rounded-xl bg-[#121215] border border-[#27272A] flex items-center justify-center text-[#F4F4F5] hover:border-[#10B981] cursor-pointer active:scale-95"
             >
               <Plus className="w-5 h-5" />
@@ -166,31 +167,31 @@ export function PostRunCheckInModal({
 
         {/* RPE Section */}
         <div className="p-4 rounded-2xl bg-[#09090B] border border-[#27272A] mb-5">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <span className="flex items-center gap-2 text-sm font-semibold text-[#F4F4F5]">
-              <Flame className="w-4 h-4 text-[#10B981]" />
-              RPE (Perceived Exertion)
+              <Flame className="w-4 h-4 text-[#10B981] shrink-0" />
+              {t.rpeLabel}
             </span>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#10B981]/15 text-[#34D399]">
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#10B981]/15 text-[#34D399] shrink-0">
               RPE {rpe} · {selectedRpeInfo.label}
             </span>
           </div>
 
           <div className="grid grid-cols-5 gap-2 mb-3">
-            {RPE_SCALE.map((item) => {
-              const active = rpe === item.value;
+            {RPE_VALUES.map((val) => {
+              const active = rpe === val;
               return (
                 <button
-                  key={item.value}
+                  key={val}
                   type="button"
-                  onClick={() => setRpe(item.value)}
+                  onClick={() => setRpe(val)}
                   className={`h-11 rounded-xl font-bold text-sm transition-all cursor-pointer active:scale-95 ${
                     active
                       ? "bg-[#10B981] text-[#09090B] shadow-[0_0_16px_rgba(16,185,129,0.45)]"
                       : "bg-[#121215] border border-[#27272A] text-[#F4F4F5] hover:border-[#3F3F46]"
                   }`}
                 >
-                  {item.value}
+                  {val}
                 </button>
               );
             })}
@@ -199,7 +200,7 @@ export function PostRunCheckInModal({
           <div className="p-3 rounded-xl bg-[#121215] border border-[#27272A]">
             <p className="text-xs text-[#A1A1AA]">
               <span className="font-semibold text-[#F4F4F5]">
-                Talk Test (RPE {rpe}):{" "}
+                {t.talkTestPrefix} (RPE {rpe}):{" "}
               </span>
               &ldquo;{selectedRpeInfo.description}&rdquo;
             </p>
@@ -211,10 +212,10 @@ export function PostRunCheckInModal({
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#34D399]">
               <Zap className="w-3.5 h-3.5" />
-              Auto-Calculated Training Load
+              {t.autoLoadLabel}
             </div>
             <p className="text-xs text-[#A1A1AA] mt-1">
-              {durationMins} min × RPE {rpe} ·{" "}
+              {durationMins} {t.minUnit} × RPE {rpe} ·{" "}
               <span className={loadCategory.color}>{loadCategory.label}</span>
             </p>
           </div>
@@ -223,7 +224,7 @@ export function PostRunCheckInModal({
               {trainingLoad}
             </span>
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-              Load Units
+              {t.loadUnitsLabel}
             </span>
           </div>
         </div>
@@ -234,12 +235,12 @@ export function PostRunCheckInModal({
             htmlFor="run-notes-input"
             className="block text-xs font-medium text-[#A1A1AA] mb-1.5"
           >
-            Quick Note (optional)
+            {t.quickNoteLabel}
           </label>
           <input
             id="run-notes-input"
             type="text"
-            placeholder="e.g., Breezy evening, legs loosened up after 10 mins"
+            placeholder={t.quickNotePlaceholder}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             maxLength={120}
@@ -253,7 +254,7 @@ export function PostRunCheckInModal({
           className="w-full h-14 rounded-2xl bg-[#10B981] hover:bg-[#34D399] text-[#09090B] font-bold text-base flex items-center justify-center gap-2 transition-all wind-glow cursor-pointer active:scale-[0.99]"
         >
           <Check className="w-5 h-5 stroke-[2.5]" />
-          Save Run &amp; Training Load
+          {t.saveRunBtn}
         </button>
       </form>
     </div>

@@ -1,12 +1,15 @@
 "use client";
 
 import React from "react";
+import { useLanguage } from "@/lib/LanguageContext";
 
 interface LogoProps {
   compact?: boolean;
 }
 
 export function Logo({ compact = false }: LogoProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="flex items-center gap-2.5 select-none">
       <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-[#121215] border border-[#27272A] wind-glow-subtle overflow-hidden">
@@ -45,7 +48,7 @@ export function Logo({ compact = false }: LogoProps) {
             Run<span className="text-[#10B981]">Flow</span>
           </span>
           <span className="text-[11px] font-medium text-[#A1A1AA] tracking-wide mt-0.5">
-            Run by feel.
+            {t.tagline}
           </span>
         </div>
       )}

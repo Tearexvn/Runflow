@@ -1,6 +1,7 @@
-import { PlannedWorkout, RunFlowState, RunLog } from "./types";
+import { HealthProfile, PlannedWorkout, RunFlowState, RunLog } from "./types";
 
 const STORAGE_KEY = "runflow_app_state_v1";
+const HEALTH_PROFILE_KEY = "runflow_health_profile";
 
 export const EMPTY_STATE: RunFlowState = {
   profile: null,
@@ -159,10 +160,50 @@ export function saveRunFlowState(state: RunFlowState): void {
   }
 }
 
+export function loadHealthProfile(): HealthProfile | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(HEALTH_PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<HealthProfile>;
+    if (
+      typeof parsed.heightCm !== "number" ||
+      typeof parsed.weightKg !== "number"
+    ) {
+      return null;
+    }
+    return {
+      heightCm: parsed.heightCm,
+      weightKg: parsed.weightKg,
+      medicalConditions: Array.isArray(parsed.medicalConditions)
+        ? parsed.medicalConditions
+        : ["None"],
+      medicalOtherText: parsed.medicalOtherText ?? "",
+      injuries: Array.isArray(parsed.injuries) ? parsed.injuries : ["None"],
+      injuryOtherText: parsed.injuryOtherText ?? "",
+      hasSafetyFlag: Boolean(parsed.hasSafetyFlag),
+      safetyNote: parsed.safetyNote ?? "",
+      updatedAt: parsed.updatedAt ?? new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveHealthProfile(profile: HealthProfile): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HEALTH_PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function clearRunFlowState(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(HEALTH_PROFILE_KEY);
   } catch {
     // Ignore
   }

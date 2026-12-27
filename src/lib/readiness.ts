@@ -2,7 +2,9 @@ import {
   AdjustedWorkoutResult,
   PlannedWorkout,
   ReadinessCheckIn,
+  RunnerTier,
 } from "./types";
+import { buildStructuredWorkout } from "./workoutLibrary";
 
 export const SLEEP_ENERGY_LABELS: Record<number, string> = {
   1: "Drained",
@@ -94,15 +96,30 @@ export function getReadinessZone(totalScore: number): "green" | "amber" | "red" 
   return "red";
 }
 
+function isHardSession(planned: PlannedWorkout): boolean {
+  return (
+    planned.intensity === "hard" ||
+    planned.type === "Tempo" ||
+    planned.type === "Intervals" ||
+    planned.type === "Cruise Intervals" ||
+    planned.type === "Pyramid Intervals" ||
+    planned.type === "Hill Repeats" ||
+    planned.type === "Fartlek" ||
+    planned.type === "Progression Run" ||
+    planned.type === "Fast-Finish Long Run"
+  );
+}
+
 /**
  * Core RunFlow Auto-Adjustment Engine:
  * - 8–10 (Green): Keep the scheduled workout as planned.
- * - 5–7 (Amber): If today is a hard session (Tempo/Intervals), automatically downgrade it to an Easy Run.
- * - 2–4 (Red/Low): Recommend a Rest Day or a 20-minute light walk.
+ * - 5–7 (Amber): If today is a hard session, automatically downgrade it to a structured Easy Run.
+ * - 2–4 (Red/Low): Recommend a Rest Day or 20-minute Recovery Walk with matching 3-block detail.
  */
 export function applyReadinessAdjustment(
   planned: PlannedWorkout,
-  readiness: ReadinessCheckIn | null
+  readiness: ReadinessCheckIn | null,
+  tier: RunnerTier = "Recreational"
 ): AdjustedWorkoutResult {
   if (!readiness) {
     return {
@@ -118,7 +135,6 @@ export function applyReadinessAdjustment(
 
   const { totalScore, zone } = readiness;
 
-  // 8–10: Green — Green light, execute as planned
   if (zone === "green") {
     return {
       original: planned,
@@ -133,19 +149,26 @@ export function applyReadinessAdjustment(
     };
   }
 
-  // 5–7: Amber — Downgrade hard sessions (Tempo / Intervals) to Easy Run
   if (zone === "amber") {
-    if (planned.type === "Tempo" || planned.type === "Intervals") {
-      const adjustedDuration = Math.max(20, Math.round((planned.durationMins * 0.85) / 5) * 5);
+    if (isHardSession(planned)) {
+      const easyReplacement = buildStructuredWorkout({
+        type: "Easy Run",
+        tier,
+        week: 4, // Gentle deload Easy Run without strides
+      });
+
       const downgraded: PlannedWorkout = {
         ...planned,
         type: "Easy Run",
         intensity: "easy",
         title: "Auto-Adjusted Easy Run",
-        durationMins: adjustedDuration,
-        targetRpe: "3–4",
-        description: `Downgraded from ${planned.type} to ${adjustedDuration} min of relaxed aerobic running so you build consistency without digging a fatigue hole.`,
-        feelCue: "Conversational — keep it strictly easy, full sentences only.",
+        durationMins: easyReplacement.durationMins,
+        estimatedKm: easyReplacement.estimatedKm,
+        targetRpe: easyReplacement.targetRpe,
+        description: `Downgraded from ${planned.type} to ${easyReplacement.estimatedKm} km Easy Run to protect recovery.`,
+        feelCue: easyReplacement.blocks.mainSet.feelCue.en,
+        summaryLine: easyReplacement.summaryLine,
+        blocks: easyReplacement.blocks,
       };
 
       return {
@@ -171,7 +194,7 @@ export function applyReadinessAdjustment(
     };
   }
 
-  // 2–4: Red — Override any run with Rest Day or 20-minute Light Walk
+  // 2–4: Red — Override any run with Rest Day or 20-minute Recovery Walk
   if (planned.type === "Rest") {
     return {
       original: planned,
@@ -184,15 +207,24 @@ export function applyReadinessAdjustment(
     };
   }
 
+  const walkReplacement = buildStructuredWorkout({
+    type: "Light Walk",
+    tier,
+    week: planned.week,
+  });
+
   const recoveryOverride: PlannedWorkout = {
     ...planned,
     type: "Light Walk",
     intensity: "rest",
-    title: "Rest Day or 20-Min Light Walk",
+    title: walkReplacement.title.en,
     durationMins: 20,
+    estimatedKm: walkReplacement.estimatedKm,
     targetRpe: "1–2",
-    description: `Your scheduled ${planned.type} has been paused. Take a full Rest Day or a gentle 20-minute outdoor walk to accelerate recovery.`,
-    feelCue: "Zero strain — prioritize sleep, hydration, and fresh legs tomorrow.",
+    description: walkReplacement.blocks.mainSet.headline.en,
+    feelCue: walkReplacement.blocks.mainSet.feelCue.en,
+    summaryLine: walkReplacement.summaryLine,
+    blocks: walkReplacement.blocks,
   };
 
   return {
